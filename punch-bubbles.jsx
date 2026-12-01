@@ -1051,12 +1051,12 @@ export default function PunchBubbles() {
   const [checklistFieldError, setChecklistFieldError] = useState(null);
 
   // Address suggestions — null: not checked yet (or not applicable), []: checked,
-  // no known location matched the project title, [...]: candidates to offer before
-  // showing the blank manual-entry form. showManualAddress skips straight past
-  // suggestions once Ben picks "Enter manually" (or there's nothing to suggest).
+  // no known location matched the project title, [...]: candidates listed above the
+  // address form, which stays editable the whole time. addressSuggestRef drops a
+  // late answer from an earlier open, so one card's matches never show on another.
   const [addressSuggestions, setAddressSuggestions] = useState(null);
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
-  const [showManualAddress, setShowManualAddress] = useState(false);
+  const addressSuggestRef = useRef(0);
   const [addTaskPanelOpen, setAddTaskPanelOpen] = useState(false);
   const [addTaskMode, setAddTaskMode] = useState("existing"); // "existing" | "new" — inside an opened project
 
@@ -2227,7 +2227,6 @@ export default function PunchBubbles() {
     setAddressSuggestions(null);
     setPortfolioNameEditing(false);
     setPortfolioNameError(null);
-    setShowManualAddress(false);
 
     // Portfolio records are a live mirror of Procore, not PUNCH's own data — refresh
     // on open so a PM's change made directly in Procore (not through PUNCH) is never
@@ -2582,13 +2581,17 @@ export default function PunchBubbles() {
     }
 
     if (key === "address") {
-      if (addressSuggestLoading) {
-        return <div style={{ fontFamily: FONT_MONO, fontSize: SIZE_XS, color: "var(--text-secondary)" }}>{loadingPhrase("Checking known locations…")}</div>;
-      }
-      if (!showManualAddress && addressSuggestions && addressSuggestions.length > 0) {
-        return (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {addressSuggestions.map((loc) => (
+      // Country/State are Procore dropdowns, not free text — writing "Canada" instead
+      // of "CA" is what caused the write-back 502 Ben hit, so these send codes only.
+      const countryOptions = procoreOptions.country;
+      const stateOptions = procoreOptions.state || PROCORE_PROVINCES;
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {addressSuggestLoading && (
+            <div style={{ fontFamily: FONT_MONO, fontSize: SIZE_XS, color: "var(--text-secondary)" }}>{loadingPhrase("Checking known locations…")}</div>
+          )}
+          {!addressSuggestLoading &&
+            (addressSuggestions || []).map((loc) => (
               <div
                 key={loc.id}
                 style={{
@@ -2632,32 +2635,6 @@ export default function PunchBubbles() {
                 </button>
               </div>
             ))}
-            <button
-              onClick={() => setShowManualAddress(true)}
-              style={{
-                padding: "4px 8px",
-                border: "1px dashed #C9C0AC",
-                background: "transparent",
-                borderRadius: 4,
-                color: "var(--text-secondary)",
-                fontFamily: FONT_MONO,
-                fontSize: SIZE_XS,
-                cursor: "pointer",
-                alignSelf: "flex-start",
-              }}
-            >
-              None of these — enter manually
-            </button>
-          </div>
-        );
-      }
-
-      // Country/State are Procore dropdowns, not free text — writing "Canada" instead
-      // of "CA" is what caused the write-back 502 Ben hit, so these send codes only.
-      const countryOptions = procoreOptions.country;
-      const stateOptions = procoreOptions.state || PROCORE_PROVINCES;
-      return (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <input
             autoFocus
             placeholder="Street"
@@ -2768,7 +2745,7 @@ export default function PunchBubbles() {
       );
   }
 
-  function startEditChecklistField(key, itemDone, item) {
+  function startEditChecklistField(key, item) {
     const prefill = key === "address" ? addressDraftFromItem(item) : {};
     setEditingChecklistField(key);
     setEditDraft(prefill);
@@ -2782,18 +2759,15 @@ export default function PunchBubbles() {
       if (!procoreOptions.state) {
         setProcoreOptions((prev) => ({ ...prev, state: PROCORE_PROVINCES }));
       }
-      setShowManualAddress(false);
-      if (itemDone || Object.values(prefill).some(Boolean)) {
-        // Already has (some of) an address — nothing to suggest, go straight to the form.
-        setAddressSuggestions([]);
-      } else {
-        setAddressSuggestions(null);
-        setAddressSuggestLoading(true);
-        apiGet(`/locations/suggest?query=${encodeURIComponent(selected.summary)}`)
-          .then((data) => setAddressSuggestions(data.matches || []))
-          .catch(() => setAddressSuggestions([]))
-          .finally(() => setAddressSuggestLoading(false));
-      }
+      // Always look, whether the address is blank, partial or complete.
+      const request = ++addressSuggestRef.current;
+      const latest = () => request === addressSuggestRef.current;
+      setAddressSuggestions(null);
+      setAddressSuggestLoading(true);
+      apiGet(`/locations/suggest?query=${encodeURIComponent(selected.summary)}`)
+        .then((data) => latest() && setAddressSuggestions(data.matches || []))
+        .catch(() => latest() && setAddressSuggestions([]))
+        .finally(() => latest() && setAddressSuggestLoading(false));
     }
   }
 
@@ -2805,7 +2779,6 @@ export default function PunchBubbles() {
       zip: loc.postal_code || "",
       country: loc.country || "",
     });
-    setShowManualAddress(true);
   }
 
   function cancelEditChecklistField() {
@@ -2813,7 +2786,6 @@ export default function PunchBubbles() {
     setEditDraft({});
     setChecklistFieldError(null);
     setAddressSuggestions(null);
-    setShowManualAddress(false);
   }
 
   // editDraft is always shaped to match exactly what the worker's buildProcoreWriteback
@@ -2832,7 +2804,6 @@ export default function PunchBubbles() {
         setEditingChecklistField(null);
         setEditDraft({});
         setAddressSuggestions(null);
-        setShowManualAddress(false);
       })
       .catch((err) => setChecklistFieldError(err.message || "Couldn't save to Procore"))
       .finally(() => setSavingChecklistField(false));
@@ -6367,7 +6338,7 @@ export default function PunchBubbles() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              isEditingThis ? cancelEditChecklistField() : startEditChecklistField(item.key, item.done, item);
+                              isEditingThis ? cancelEditChecklistField() : startEditChecklistField(item.key, item);
                             }}
                             title="Update this in Procore"
                             style={{
