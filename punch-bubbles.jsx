@@ -610,6 +610,7 @@ const APP_LINKS = [
   { name: "HANDOFF", url: "https://lambwright.github.io/handoff/", color: "#1CA594" },
   { name: "LEDGER", url: "https://lambwright.github.io/ledger/", color: "#5B9BE0" },
   { name: "CRM", url: "https://lambwright.github.io/crm/", color: "#8B5CF6" },
+  { name: "SURVEY", url: "https://lambwright.github.io/survey/", color: "#8B6FD1" },
 ];
 const HELM_LINK = { name: "HELM", url: "https://lambwright.github.io/helm/", color: "#9BA8B5" };
 const CURRENT_APP = "PUNCH";
