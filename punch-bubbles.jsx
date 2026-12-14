@@ -5834,7 +5834,7 @@ export default function PunchBubbles() {
                           border: "1px solid #C9C0AC",
                           borderRadius: 3,
                           padding: "2px 4px",
-                          background: "var(--bg-input, #FBF9F4)",
+                          background: "#FBF9F4",
                           outline: "none",
                         }}
                       />
